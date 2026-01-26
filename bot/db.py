@@ -1,25 +1,46 @@
-import psycopg2
+import asyncpg
+from bot.config import DB_CONFIG
 
-# connect database
-conn = psycopg2.connect(dbname="db_books", host="127.0.0.1", user="postgres", password="qwerty", port="5432")
-cursor = conn.cursor()
+pool: asyncpg.Pool | None = None
 
-# create database & table
-cursor.execute("""
-    CREATE TABLE IF NOT EXISTS books(
-        id SERIAL PRIMARY KEY,
-        title TEXT,
-        image TEXT,
-        author TEXT,
-        description TEXT,
-        file_path TEXT,
-        format TEXT
-    )
-""")
+async def init_db():
+    global pool
+    pool = await asyncpg.create_pool(**DB_CONFIG)
 
-conn.commit()
+    async with pool.acquire() as conn:
+        await conn.execute("""
+        CREATE TABLE IF NOT EXISTS books(
+            id SERIAL PRIMARY KEY,
+            title TEXT,
+            image TEXT,
+            author TEXT,
+            description TEXT,
+            file_path TEXT,
+            format TEXT
+        );
+        """)
 
+def _check_pool():
+    if pool is None:
+        raise RuntimeError("Database pool is not initialized")
 
-# close connect
-cursor.close()
-conn.close()
+async def search_books(query: str):
+    _check_pool()
+    async with pool.acquire() as conn:
+        return await conn.fetch("""
+            SELECT id, image, title, author
+            FROM books
+            WHERE title ILIKE $1 OR author ILIKE $1
+        """, f"%{query}%")
+
+async def get_book(book_id: int):
+    _check_pool()
+    async with pool.acquire() as conn:
+        return await conn.fetchrow(
+            "SELECT * FROM books WHERE id = $1", book_id
+        )
+
+async def close_db():
+    if pool:
+        await pool.close()
+
