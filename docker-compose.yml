@@ -1,0 +1,27 @@
+services:
+  bot:
+    build: .
+    container_name: book_bot
+    restart: unless-stopped
+    working_dir: /app
+    environment:
+      BOT_TOKEN: ${BOT_TOKEN}
+    env_file:
+      - .env
+    depends_on:
+      - db
+    volumes:
+      - ./books:/app/books
+
+  db:
+    image: postgres:15
+    container_name: book_db
+    environment:
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASS}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:
